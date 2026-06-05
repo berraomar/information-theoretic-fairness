@@ -1,0 +1,98 @@
+% !TEX root = ../report.tex
+
+\section{Introduction}
+\label{sec:intro}
+
+\subsection{Motivation}
+
+Predictive algorithms now inform decisions that shape a person's liberty,
+access to credit, employment prospects, and educational opportunities.  A
+risk score can influence pretrial release or sentencing; a lending model can
+change whether a family obtains credit and at what interest rate; a
+resume-screening system can decide which applicants are ever seen by a human
+recruiter.  In these settings, model outputs can have direct consequences
+for people's lives.  When such systems systematically disadvantage individuals on the basis of
+demographic characteristics, they constitute \emph{algorithmic unfairness}.
+
+The scale of the problem is substantial.  In a 2016 analysis of COMPAS
+scores assigned to defendants in Broward County, Florida, in 2013--2014,
+ProPublica found that the tool classified non-recidivating Black defendants
+as high risk at a rate of $44.9\%$, compared with $23.5\%$ for
+non-recidivating white defendants~\cite{angwin2016}.  In a study of U.S.
+home-loan decisions from 2009 to 2015, Bartlett et al.\ estimate, using their
+identification strategy for credit-risk pricing, that otherwise
+equivalent Latinx and African-American borrowers were charged $7.9$ basis
+points more \cite{bartlett2022}.  They also estimate that discrimination
+accounts for between $0.74$ and $1.3$ million minority application rejections
+over that period.  These examples show how statistical disparities in
+high-stakes decision systems can become concrete harms: once deployed at scale,
+they affect access to liberty, credit, employment, and education, and can
+compound existing social inequities.
+
+A natural first response is to measure unfairness numerically and impose
+constraints that keep it below a threshold.  The algorithmic fairness
+literature has produced many such metrics, including false positive rate
+gaps, false negative rate gaps, predictive value disparities and so on.  These
+criteria express different normative requirements, but statistically they can
+be read as event-level manifestations of the same phenomenon: residual
+protected-group information after the relevant comparison variable has been
+fixed.  A false-positive-rate gap, for example, says that people who do not
+belong to the positive class are nevertheless assigned positive predictions at
+different rates across groups.
+
+This suggests a different formulation of the problem.  Instead of treating
+fairness metrics as isolated constraints, we can view them as particular
+projections of a broader conditional-distribution gap.  Information-theoretic
+quantities offer a rigorous way to measure this residual dependence and to
+reason about how much information about a protected attribute remains present
+after the relevant conditioning variable has been fixed.
+
+\subsection{Research Question}
+
+This project studies fairness criteria that compare how a predictive system
+behaves across protected groups.  Many such criteria can be read as
+``no remaining group information'' requirements: after the relevant
+comparison has been fixed, the model output should not still reveal which
+group a person belongs to.
+
+The research question is whether information theory provides a useful language
+for such fairness requirements, and in particular what role conditional maximal
+leakage can play in comparing and relaxing classical group-fairness
+constraints.  The project asks whether the usual rate-based constraints can be
+understood through a common information quantity, and whether allowing a small
+amount of residual group information gives a meaningful way to move away from
+exact parity.
+
+\subsection{Outline and Contributions}
+
+\paragraph{Section~\ref{sec:background}: Background.}
+We review the philosophical foundations of fairness, contrast individual
+and group fairness paradigms, present the standard fairness metrics, and
+introduce the information-theoretic tools we will use.
+
+\paragraph{Section~\ref{sec:theory}: Theoretical Results.}
+We first motivate information-theoretic fairness metrics, then state and prove
+our main result: in a fixed conditional direction, a maximal-leakage budget
+bounds all event-level group gaps associated with that direction.  The
+conceptual contribution is to view equalized odds and calibration as
+zero-leakage endpoints of the two directions $A\to\Yhat\mid Y$ and
+$A\to Y\mid\Yhat$.  This establishes leakage budgets as natural relaxations of
+fairness constraints: zero leakage recovers the exact fairness conditions, and
+positive leakage gives explicit upper bounds on the corresponding group gaps.
+We derive corollaries for equalized odds and calibration, and exhibit the
+tightness of the result.
+
+\paragraph{Section~\ref{sec:postprocessing}: Fair Post-Processing.}
+We apply the leakage approach to post-processing a pre-trained credit lending score, FICO.
+We formulate a linear program with a leakage budget constraint (linearizing
+the nonlinear $\max_a$ term via auxiliary variables), and map out the
+profit-fairness Pareto frontier on real credit-scoring data.
+
+\paragraph{Section~\ref{sec:leakagetraining}: Fair Training.}
+We apply the leakage approach directly during training on the COMPAS
+recidivism dataset.  We train leakage-regularized logistic classifiers,
+compare models that exclude and include ethnicity as an input feature.
+
+\paragraph{Section~\ref{sec:conclusion}: Conclusion.}
+We summarize the theoretical and empirical contributions, discuss the
+limitations of the approach, and outline possible extensions.

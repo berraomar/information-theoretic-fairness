@@ -1,0 +1,372 @@
+% !TEX root = ../report.tex
+
+\section{Theoretical Results}
+\label{sec:theory}
+
+\subsection{Classical Fairness Metrics as Information Constraints}
+\label{sec:it-fairness}
+
+We now make the central connection precise.  Classical group-fairness metrics
+are often written as separate rate constraints, but the gaps defined in
+\cref{def:group-fairness} are event-level slices of conditional distributional
+differences involving the protected attribute $A$.  The purpose of this section
+is to show how a single residual-information quantity can recover the exact
+constraints at zero and control their approximate violations when it is small.
+
+Equalized odds requires that, once the true label $Y$ is fixed, the
+prediction $\Yhat$ should not reveal group membership:
+\[
+  \Yhat - Y - A
+\]
+
+Calibration reverses the conditioning.  Once the prediction $\Yhat$ is
+fixed, the true label $Y$ should not reveal group membership:
+\[
+  Y - \Yhat - A
+\]
+
+For discrete variables, a Markov condition is equivalent to zero conditional
+mutual information.  Exact equalized odds and exact calibration can therefore
+be equivalently written as
+\[
+  \MI(\Yhat;A\mid Y) = 0,
+  \qquad
+  \MI(Y;A\mid \Yhat) = 0.
+\]
+Conditional maximal leakage has the same zero-level property:
+\[
+  \ML(X \to Z \mid W)=0
+  \quad\Longleftrightarrow\quad
+  X \perp Z \mid W.
+\]
+Thus it recovers the same exact fairness constraints,
+\[
+  \ML(A \to \Yhat \mid Y) = 0,
+  \qquad
+  \ML(A \to Y \mid \Yhat) = 0.
+\]
+
+A conditional mutual information budget gives an average-case relaxation.
+Instead of requiring no remaining information at all, one may require it to be
+small: 
+\[
+  \MI(\Yhat;A\mid Y) \leq \varepsilon,
+  \qquad
+  \MI(Y;A\mid \Yhat) \leq \varepsilon.
+\]
+This can be useful to relax the constraints, but it may
+hide localized failures: a model can have small average dependence while still
+leaking a strong protected-group signal on a particular event or subgroup.
+
+Maximal leakage is better suited for this concern. It measures the largest
+inferential gain that an observer can obtain about the protected attribute
+from the observed variable, and is therefore designed to capture worst-case
+unfairness that may be invisible to an average measure.  The corresponding
+relaxations are
+\[
+  \ML(A \to \Yhat \mid Y) \leq L
+\]
+for equalized odds and
+\[
+  \ML(A \to Y \mid \Yhat) \leq L
+\]
+for calibration.  Because maximal leakage is zero if and only if the relevant
+conditional independence holds, $L=0$ recovers the exact Markov constraint.
+When $L>0$, it permits a controlled worst-case amount of group information to
+remain.  A small leakage budget therefore limits how much predictions can differ
+across groups once the true label has been fixed.  The next result turns this
+statement into an explicit bound on the corresponding group-level fairness
+gaps.
+ 
+\subsection{Main Result: Leakage-Fairness Bound}
+\label{sec:main} 
+
+A fairness gap leaves a group signal in the prediction.
+Suppose that, after conditioning on the true label $Y=y$, two
+groups $A=a$ and $A=a'$ still have different prediction distributions.  
+Then there exists an event $S \subseteq \Yhatspace$ such that
+\[
+  P(\Yhat \in S \mid Y=y, A=a)
+  \neq
+  P(\Yhat \in S \mid Y=y, A=a').
+\]
+Observing whether $\Yhat$ falls in $S$ then reveals something about
+which group the individual belongs to, beyond what is already revealed by
+$Y=y$.  Conversely, if little protected-group information remains in the
+prediction after conditioning on $Y$, then such group gaps must be small.
+Conditional maximal leakage quantifies this remaining information in a
+worst-case sense: within each value of the conditioning variable, it looks
+for the strongest group signal that can be extracted from the prediction.
+
+\begin{proposition}[Leakage-fairness bound]
+\label[proposition]{prop:main}
+Assume that $A$, $Y$, and $\Yhat$ have finite alphabets.  For every
+$y \in \Yspace$ and all pairs of groups $a,a'$ such that
+$P(A=a,Y=y)>0$ and $P(A=a',Y=y)>0$, every event
+$S \subseteq \Yhatspace$ satisfies 
+\[
+  \bigl|
+    P(\Yhat \in S \mid Y=y, A=a)
+    - P(\Yhat \in S \mid Y=y, A=a')
+  \bigr|
+  \;\leq\;
+  e^{\,\ML(A \to \Yhat \mid Y)} - 1.
+\]
+\end{proposition}
+
+\medskip
+
+When $\ML(A \to \Yhat \mid Y) = 0$, no group information remains and every
+conditional group gap vanishes.  This is exactly the equalized-odds Markov
+chain condition $\Yhat - Y - A$. A leakage bound
+$\ML(A \to \Yhat \mid Y)\leq \log(1+\delta)$ guarantees that every conditional
+group gap is at most $\delta$.  Thus the leakage budget can be interpreted
+directly as a certificate on the size of the fairness violations allowed by the
+relaxation.
+
+\medskip
+
+\begin{proof}
+Fix $y \in \Yspace$ and groups $a,a'$ satisfying
+$P(A=a,Y=y)>0$ and $P(A=a',Y=y)>0$, and fix an event
+$S\subseteq\Yhatspace$.  For any label value $z$ with $P_Y(z)>0$, write
+\[
+  \mathcal{A}_z=\{b:\,P(A=b,Y=z)>0\}.
+\]
+We prove the one-sided inequality
+\[
+  P(\Yhat \in S \mid A=a, Y=y)
+  -
+  P(\Yhat \in S \mid A=a', Y=y)
+  \leq
+  e^{\,\ML(A \to \Yhat \mid Y)} - 1.
+\]
+
+\medskip
+
+\noindent
+By the closed form for conditional maximal leakage,
+\[
+  \ML(A \to \Yhat \mid Y)
+  =
+  \sup_{\substack{z \in \Yspace\\ P_Y(z)>0}}
+  \ln
+  \sum_{\hat{y} \in \Yhatspace}
+  \max_{b\in\mathcal{A}_z}
+  P(\Yhat=\hat{y} \mid A=b, Y=z).
+\]
+Therefore, for the fixed label value $y$,
+\begin{equation}
+  \label{eq:key}
+  \sum_{\hat{y}}
+  \max_{a''\in\mathcal{A}_y} P(\Yhat=\hat{y} \mid A=a'', Y=y)
+  \;\leq\;
+  e^{\,\ML(A \to \Yhat \mid Y)}.
+\end{equation}
+
+\medskip
+
+\noindent
+(a) Since $P(\Yhat=\hat{y} \mid A=a, Y=y)
+\leq \max_{a''\in\mathcal{A}_y} P(\Yhat=\hat{y} \mid A=a'', Y=y)$:
+\begin{equation}
+  \label{eq:ub}
+  \begin{aligned}
+  P(\Yhat \in S \mid A=a, Y=y)
+  &= \sum_{\hat{y} \in S} P(\Yhat=\hat{y} \mid A=a, Y=y)\\
+  &\leq \sum_{\hat{y} \in S}
+    \max_{a''\in\mathcal{A}_y} P(\Yhat=\hat{y} \mid A=a'', Y=y).
+  \end{aligned}
+\end{equation}
+
+\medskip
+
+\noindent
+(b) Using $P_{\Yhat \mid A=a', Y=y}$ sums to one over $\Yhatspace$:
+\begin{equation}
+  \label{eq:lb}
+  \begin{aligned}
+  P(\Yhat \in S \mid A=a', Y=y)
+  &= 1 - \sum_{\hat{y} \notin S} P(\Yhat=\hat{y} \mid A=a', Y=y)\\
+  &\geq 1 - \sum_{\hat{y} \notin S}
+    \max_{a''\in\mathcal{A}_y} P(\Yhat=\hat{y} \mid A=a'', Y=y).
+  \end{aligned}
+\end{equation} 
+
+\medskip
+
+\noindent
+Subtracting \eqref{eq:lb} from \eqref{eq:ub}:
+\[
+  \begin{aligned}
+  &P(\Yhat \in S \mid A=a, Y=y)
+    - P(\Yhat \in S \mid A=a', Y=y)\\
+  &\quad\leq
+    \underbrace{
+      \sum_{\hat{y}} \max_{a''\in\mathcal{A}_y}
+      P(\Yhat=\hat{y} \mid A=a'', Y=y)
+    }_{\leq\; e^{\ML(A \to \Yhat \mid Y)}} - 1.
+  \end{aligned}
+\]
+Swapping $a$ and $a'$ gives the same upper bound for the opposite difference,
+and therefore yields the absolute value bound.
+\end{proof}
+
+\medskip
+
+\begin{remark}
+  \label{rem:calibration-bound}
+  By swapping $Y$ and $\Yhat$, the same bound holds for the calibration direction.
+  The proof is analogous.
+\end{remark}
+
+\begin{remark}
+  \label{rem:taylor}
+  The bound is approximately linear in $\ML$ for small $\ML$.
+  By Taylor expansion, $e^{\ML}-1 = \ML + O(\ML^2)$ as $\ML \to 0$.  
+\end{remark}
+
+\begin{proposition}[Tightness]
+\label{prop:tightness}
+The bound in \cref{prop:main} is pointwise tight in the non-trivial range
+$0 \leq L \leq \ln 2$.  For every such $L$, there exist a joint
+distribution of $(A,Y,\Yhat)$, groups $a \neq a'$, a value $y \in \Yspace$,
+and an event $S \subseteq \Yhatspace$ for which
+\[
+  \ML(A \to \Yhat \mid Y)=L
+\]
+and
+\[
+  \bigl|
+    P(\Yhat \in S \mid Y=y, A=a)
+    - P(\Yhat \in S \mid Y=y, A=a')
+  \bigr|
+  =
+  e^L-1.
+\]
+\end{proposition}
+
+Consequently, on this range, no uniformly smaller upper bound depending only
+on $\ML(A \to \Yhat \mid Y)$ can hold.  For $L>\ln 2$, the right-hand side
+$e^L-1$ is larger than one, while any probability gap is at most one.
+
+\medskip
+
+\begin{proof}
+Fix $L \in [0,\ln 2]$ and set $p=e^L-1$, so that $p \in [0,1]$.
+We construct a binary example.  Let $A,Y,\Yhat\in\{0,1\}$, with
+$P(A=a,Y=y)>0$ for all $a,y\in\{0,1\}$.  Let $\Yhat$ have the following
+conditional law: 
+\[
+  P(\Yhat=1 \mid A=0,Y=0)=p,
+  \qquad
+  P(\Yhat=1 \mid A=1,Y=0)=0,
+\]
+\[
+  P(\Yhat=1 \mid A=0,Y=1)
+  =
+  P(\Yhat=1 \mid A=1,Y=1)
+  =
+  \frac12,
+\]
+with complementary probabilities assigned to $\Yhat=0$.
+
+\medskip
+\noindent
+By the closed form, the leakage at $y=0$ is $\ln(1+p)=L$, since
+\[
+  \max_a P(\Yhat=0\mid A=a,Y=0)=1,
+  \qquad
+  \max_a P(\Yhat=1\mid A=a,Y=0)=p.
+\]
+At $y=1$, the two group-conditional laws are identical, so the closed-form
+value is $\ln(1/2+1/2)=0$.  Hence
+$\ML(A \to \Yhat \mid Y)=L$, attained at $y=0$.
+Now take $S=\{1\}$, $a=0$, $a'=1$, and $y=0$.  The group gap is
+\[
+  \bigl|
+    P(\Yhat \in S \mid Y=0,A=0)
+    -
+    P(\Yhat \in S \mid Y=0,A=1)
+  \bigr|
+  =
+  |p-0|
+  =
+  p
+  =
+  e^L-1.
+\]
+Thus this distribution attains equality in the bound of \cref{prop:main}.
+\end{proof}
+
+\medskip
+
+\subsection{Corollaries}
+\label{sec:corollaries}
+
+\begin{corollary}[Total variation bound]
+\label{cor:tv}
+For every $y \in \Yspace$ and all pairs of groups $a,a'$ satisfying
+$P(A=a,Y=y)>0$ and $P(A=a',Y=y)>0$:
+\[
+  \TV\!\bigl(
+    P_{\Yhat \mid A=a, Y=y},\;
+    P_{\Yhat \mid A=a', Y=y}
+  \bigr)
+  \;\leq\;
+  e^{\,\ML(A \to \Yhat \mid Y)} - 1.
+\]
+\end{corollary}
+
+\begin{proof}
+Immediate from $\TV(P,Q) = \sup_S |P(S)-Q(S)|$ and \cref{prop:main}.
+\end{proof}
+
+\medskip\noindent\textbf{Remark.}
+Equivalently, no statistical test on $\Yhat$ can distinguish group $a$
+from group $a'$ at a given label $y$ with advantage exceeding
+$e^{\ML(A \to \Yhat \mid Y)} - 1$.
+
+\begin{corollary}[Equalized odds bound]
+\label{cor:eo}
+For all pairs of groups $a,a'$ :
+\[
+  |\FPR_a - \FPR_{a'}| \;\leq\; e^{\,\ML(A \to \Yhat \mid Y)}-1
+  \qquad\text{and}\qquad
+  |\FNR_a - \FNR_{a'}| \;\leq\; e^{\,\ML(A \to \Yhat \mid Y)}-1.
+\]
+\end{corollary}
+
+\begin{proof}
+Apply \cref{prop:main} with $S=\{1\}$, $y=0$ for the FPR gap, and
+$S=\{0\}$, $y=1$ for the FNR gap.
+\end{proof}
+
+\begin{corollary}[Calibration bound]
+\label{cor:cal}
+For all pairs of groups $a,a'$ :
+\[
+  |\PPV_a - \PPV_{a'}| \leq e^{\,\ML(A \to Y \mid \Yhat)} - 1
+  \qquad\text{and}\qquad
+  |\NPV_a - \NPV_{a'}| \leq e^{\,\ML(A \to Y \mid \Yhat)} - 1.
+\]
+\end{corollary}
+
+\begin{proof}
+Apply Remark~\ref{rem:calibration-bound}: swap $Y$ and $\Yhat$ in
+\cref{prop:main}, conditioning on $\Yhat$ and bounding the gap in
+$P(Y \in S \mid \Yhat=s, A=a)$.
+For PPV, take $S=\{1\}\subseteq\Yspace$ and $s=1$; for NPV, take
+$S=\{0\}$ and $s=0$.
+\end{proof}
+
+\medskip
+These results answer the research question posed in the introduction.
+Classical group-fairness gaps are not separate mathematical objects: they are
+observable event-level consequences of residual information about the protected
+attribute after the relevant conditioning variable has been fixed.  Conditional
+maximal leakage turns this idea into a usable bound.  Limiting leakage limits
+the strongest possible group-distinguishing advantage and therefore controls
+the corresponding fairness gaps.  In this precise statistical sense, equalized
+odds and calibration are zero-leakage cases, and positive leakage budgets give
+certified relaxations of them.

@@ -1,0 +1,597 @@
+% !TEX root = ../report.tex
+
+\section{Background}
+\label{sec:background}
+
+\subsection{Information Theory Tools}
+\label{sec:it-tools}
+
+\subsubsection{Total Variation Distance}
+\begin{definition}[Total variation distance]
+\label[definition]{def:total-variation}
+For two probability distributions $P$ and $Q$ on a finite set
+$\mathcal{X}$, the \emph{total variation distance} is
+\[
+  \TV(P,Q)
+  =
+  \sup_{S \subseteq \mathcal{X}} |P(S)-Q(S)|
+  =
+  \frac{1}{2}\sum_{x \in \mathcal{X}} |P(x)-Q(x)|.
+\]
+\end{definition}
+It measures the largest possible difference in probability that the two
+distributions assign to the same event.  In the fairness setting, total
+variation therefore captures the largest distributional gap between the
+prediction laws of two groups.
+
+\subsubsection{Markov Chains}
+
+\begin{definition}[Markov chain]
+\label[definition]{def:markov-chain}
+Let $X$, $Y$, and $Z$ be random variables.  We say that $X - Y - Z$
+forms a \emph{Markov chain} if and only if
+\[
+  X \perp Z \mid Y,
+\]
+or equivalently,
+\[
+  P(Z \mid X,Y)=P(Z \mid Y).
+\]
+\end{definition}
+
+\begin{example}(Markov chain)
+Let $W$ denote the weather, $R$ the road condition, and $V$ the
+traffic speed, with image spaces
+\[
+  \mathcal{W} = \{\text{sunny}, \text{rainy}, \text{snowy}\}, \qquad
+  \mathcal{R} = \{\text{dry}, \text{wet}, \text{icy}\}, \qquad
+  \mathcal{V} = \{\text{slow}, \text{normal}, \text{fast}\}.
+\]
+In this model, the intended conditional independence relation is
+\[
+  W - R - V,
+  \qquad\text{equivalently}\qquad
+  P(V \mid W, R) = P(V \mid R).
+\]
+Before observing the road condition, the weather gives information about
+the traffic speed you could expect outside.  But once the road condition is
+observed, for example whether the road is wet or icy, the weather adds no
+further information in this simplified model.  The intermediate variable has absorbed the relevant
+information. Thus the weather, road condition, and traffic speed random
+variables form the Markov chain $W - R - V$. Note that this is equivalent to 
+$V - R - W$, one could read the example in reverse sense.
+\end{example}
+
+\subsubsection{Mutual Information}
+
+\begin{definition}[Shannon entropy]
+\label[definition]{def:entropy}
+For a discrete random variable $X$ with alphabet $\mathcal{X}$, the
+\emph{Shannon entropy} of $X$ is
+\[
+  H(X) = -\sum_{x \in \mathcal{X}} P_X(x)\log_2 P_X(x).
+\]
+\end{definition}
+It measures the average uncertainty, in bits, about the value of $X$
+before it is observed.
+
+\begin{definition}[Mutual information]
+\label[definition]{def:mutual-information}
+For discrete random variables $X$ and $Y$, the \emph{mutual information}
+of $X$ and $Y$ is
+\[
+  \MI(X; Y) = H(X) - H(X \mid Y).
+\]
+\end{definition}
+It measures the average reduction in uncertainty about $X$ obtained by observing $Y$.
+\newline
+Key properties:
+\begin{itemize}
+\item Symmetry: $\MI(X;Y) = \MI(Y;X)$.
+\item Non-negativity: $\MI(X;Y) \geq 0$, with equality iff $X \perp Y$.
+\end{itemize} 
+
+\begin{definition}[Conditional mutual information]
+\label[definition]{def:conditional-mutual-information}
+For discrete random variables $X$, $Y$, and $Z$, the
+\emph{conditional mutual information} of $X$ and $Y$ given $Z$ is
+\[
+  \MI(X;Y \mid Z)=H(X\mid Z)-H(X\mid Y,Z).
+\]
+\end{definition}
+It measures how much information $Y$ gives about $X$ once $Z$ is already
+known.  In particular,
+\[
+  \MI(X;Y \mid Z)=0
+  \quad\Longleftrightarrow\quad
+  X \perp Y \mid Z
+  \quad\Longleftrightarrow\quad
+  X - Z - Y.
+\]
+Thus conditional mutual information vanishes exactly on the Markov chain
+conditions that express conditional independence.
+
+\subsubsection{Maximal Leakage}
+
+The mutual information $\MI(X;Y)$ measures the \emph{average} reduction in
+uncertainty about $X$ when $Y$ is observed.  For security and privacy
+applications, one often needs a \emph{worst-case} guarantee: how much can
+an adversary improve their guessing ability by observing $Y$, across
+\emph{all possible} functions of $X$ they might target?
+
+\begin{definition}[Maximal leakage~{\cite[Def.~1]{issa2020}}]
+\label[definition]{def:ml}
+Let $X$ and $Y$ be random variables.
+The \emph{maximal leakage} from $X$ to $Y$ is
+\[
+  \ML(X \to Y)
+  = \sup_{\substack{U:\; U\text{-}X\text{-}Y \\ |\mathcal{U}|<\infty}}
+  \ln \frac{\Pr[\hat{U} = U]}{\max_u P_U(u)},
+\]
+where the supremum is over all random variables $U$ with finite alphabet
+$\mathcal{U}$ forming a Markov chain $U$-$X$-$Y$,
+and $\hat{U}$ is the Maximum A Posteriori estimator of $U$ given $Y$.
+\end{definition}
+
+Intuitively, $e^{\ML(X \to Y)}$ is the multiplicative factor by which
+observing $Y$ improves the adversary's best-case probability of guessing
+\emph{any} function of $X$.
+
+\begin{definition}[Conditional maximal leakage]
+\label[definition]{def:cml}
+The \emph{conditional maximal leakage} from $X$ to $Y$ given $Z$ is
+\[
+  \ML(X \to Y \mid Z)
+  = \sup_z\; \ML(X \to Y \mid Z=z).
+\]
+\end{definition}
+
+\begin{theorem}[Closed form~{\cite[Thm.~2]{issa2020}}]
+\label{thm:closed-form}
+Let $X$ and $Y$ be random variables with finite alphabets $\mathcal{X}$
+and $\mathcal{Y}$, respectively.  Then
+\[
+  \ML(X \to Y)
+  = \ln \sum_{y \in \mathcal{Y}} \max_{x \in \mathcal{X}} P_{Y|X}(y \mid x).
+\]
+Moreover, for a third random variable $Z$ with finite alphabet
+$\mathcal{Z}$,
+\[
+  \ML(X \to Y \mid Z)
+  =
+  \sup_{\substack{z \in \mathcal{Z}\\ P_Z(z)>0}}
+  \ln \sum_{y \in \mathcal{Y}}
+  \max_{\substack{x \in \mathcal{X}\\ P_{X,Z}(x,z)>0}}
+  P_{Y|X,Z}(y \mid x,z).
+\]
+\end{theorem}
+
+Like conditional mutual information, conditional maximal leakage detects
+conditional dependence.  It is non-negative, and
+\[
+  \ML(X \to Y \mid Z)=0
+  \quad\Longleftrightarrow\quad
+  X \perp Y \mid Z
+  \quad\Longleftrightarrow\quad
+  X - Z - Y.
+\]
+
+In the group fairness setting, the protected quantity is the group attribute $A$,
+the observed quantity is the prediction $\Yhat$, and the conditioning variable
+is the true outcome $Y$.  For $y$ with $P_Y(y)>0$, write
+$\mathcal{A}_y=\{a:\,P(A=a,Y=y)>0\}$.  Applying the conditional closed form
+with secret $A$, observation $\Yhat$, and conditioning variable $Y$ gives
+\begin{equation*}
+  \ML(A \to \Yhat \mid Y)
+  = \sup_{\substack{y \in \Yspace\\ P_Y(y)>0}}\;
+    \ln \sum_{\hat{y} \in \Yhatspace}
+    \max_{a\in\mathcal{A}_y} P(\Yhat=\hat{y} \mid A=a, Y=y).
+\end{equation*}
+
+\begin{example}[Maximal Leakage computation]
+Consider a simplified recidivism example.  A model tries to predict
+whether a defendant will reoffend and outputs a binary risk assessment.  Let
+$A$ indicate sensitive group membership ($A \in \{\text{White},\text{Black}\}$); 
+binary $Y$ indicate whether the person actually reoffends ($1$ = reoffends); and binary $\Yhat$ be the model
+risk prediction ($1$ = high-risk of reoffending).  Assume that 
+among people with the same true outcome, the two groups are equally common.  Thus
+after conditioning on the true outcome, but before observing the model
+prediction, the best guess of the group is correct with probability $1/2$.
+For individuals with true outcome $Y=0$, assume
+\[
+  P(\Yhat=1 \mid A=\text{White},Y=0)=0.1,
+  \qquad
+  P(\Yhat=1 \mid A=\text{Black},Y=0)=0.3.
+\]
+So black people are more often misclassified as high risk.
+
+\noindent
+For individuals with true outcome $Y=1$, assume both groups have the same
+prediction law:
+\[
+  P(\Yhat=1 \mid A=\text{White},Y=1)
+  =
+  P(\Yhat=1 \mid A=\text{Black},Y=1)
+  =
+  0.8.
+\]
+Then, for $Y=0$,
+\[
+  \sum_{\hat{y}}\max_a P(\Yhat=\hat{y}\mid A=a,Y=0)
+  =
+  \max\{0.9,0.7\}+\max\{0.1,0.3\}
+  =
+  1.2,
+\]
+whereas for $Y=1$,
+\[
+  \sum_{\hat{y}}\max_a P(\Yhat=\hat{y}\mid A=a,Y=1)
+  =
+  \max\{0.2,0.2\}+\max\{0.8,0.8\}
+  =
+  1.0.
+\]
+
+
+Hence
+\[
+  \begin{aligned}
+  \ML(A \to \Yhat \mid Y)
+  &= \sup_{y \in \{0,1\}}
+     \ln \sum_{\hat{y}} \max_a P(\Yhat=\hat{y} \mid A=a, Y=y)\\
+  &= \ln(1.2).
+  \end{aligned}
+\]
+The value has a concrete interpretation.  When $Y=0$, observing
+the risk prediction raises the best possible guess of group membership from
+$1/2$ to $0.6$, a multiplicative gain of
+$e^{\ML(A \to \Yhat \mid Y)}=1.2$.  No such gain appears when $Y=1$, because
+the two groups have the same prediction law in that case.
+
+The role of $Y$ here is analytical rather than adversarial.  In most
+applications, the true outcome would not be available when the prediction is
+released.  Conditioning on $Y$ instead lets us ask a fairness question: after
+comparing people with the same true outcome, does the prediction still carry a
+group-specific signal?  Here the positive leakage proves that such a signal
+exists, and therefore the model treats the two groups differently even after conditioning on the true outcome.
+\end{example}
+
+
+\subsection{What Is Fairness?}
+
+In this report, we follow the
+philosophical framing of Loi and Heitz~\cite{loiheitz2022}, which understands
+unfairness in terms of \emph{prima facie wrongful discrimination}.
+
+\begin{example}(Tommy and Northbridge)
+\label{ex:tommy-northbridge}
+
+Consider Tommy, a brilliant 17-year-old Black student from a disadvantaged
+background.  He applies to Northbridge, a prestigious university, hoping to
+build a better future for himself.  Northbridge trains an admissions model
+on students admitted over the past 20 years, using variables such as SAT
+score, ZIP code, parents' income, previous course success, and other
+academic indicators.  Concerned about avoiding direct discrimination,
+Northbridge deliberately does not include ethnicity as an explicit input.
+Nevertheless, historical inequality can re-enter through the features:
+Black applicants may have had less access to strong schools, academic
+support, and economic opportunities, and these disadvantages can appear in
+SAT scores, residential location, family income, and prior academic
+records.  Because Northbridge believes that removing ethnicity made the model
+fair, Tommy may be penalized by this admission model for patterns attached to
+his group, rather than for something he personally did.
+\end{example}
+
+\begin{definition}[Algorithmic unfairness]
+An algorithm is \emph{unfair} when its outputs instantiate
+prima facie wrongful discrimination: individuals receive worse treatment in
+a relevant decision context because of membership in a socially salient group,
+without an adequate justification in that context, and in a way that
+contributes to the systematic disadvantage of that group.
+\end{definition}
+
+This definition is normative rather than purely statistical.  It does not
+treat every group difference as unfair.  A classifier may produce different
+outcomes across groups for reasons that are relevant to the decision context,
+and those differences may be acceptable.  The central question is whether the
+decision process makes membership in a socially salient group play a morally
+objectionable role.  By socially salient, we mean a group identity that carries
+social meaning in the context, such as ethnicity in admissions, sex in hiring etc.  By morally objectionable, we mean that the group membership is not relevant to the decision context, and that the resulting disparities contribute to the systematic disadvantage of the group.
+
+As Loi and Heitz argue, a formal fairness criterion is not a moral requirement
+by itself.  Its relevance depends on the decision context: what is being
+allocated, which protected attribute is involved, and how errors or burdens
+fall across groups.  The same mathematical condition can therefore be useful
+in one setting and misleading in another.  In this report, we treat formal
+criteria as context-dependent diagnostic tools, not as complete moral theories.
+
+\subsection{Individual Fairness}
+
+The paper \emph{Fairness Through Awareness} by Dwork et al.~\cite{dwork2012}
+gives one of the first formal accounts of algorithmic fairness.
+Its central principle is individual rather than group-based: similar
+individuals should receive similar treatment.  The word ``similar'' is defined by a
+task-specific metric that measures how close two individuals are with
+respect to the decision problem at hand.
+
+In their framework, a classifier is a randomized mapping from individuals
+to probability distributions over outcomes.  For example, in an admissions
+setting, $f(x)$ may be a distribution over admit and reject rather than a
+single deterministic decision.  Individual fairness requires that nearby individuals,
+as measured by the task metric, be mapped to nearby outcome distributions.
+
+\begin{definition}[Individual fairness~\cite{dwork2012}]
+A randomized classifier $f$ is \emph{individually fair} with respect to a
+task-specific metric $d$ on individuals if, for all individuals $x, y$:
+\[
+  D(f(x), f(y)) \;\leq\; d(x, y),
+\]
+where $D$ is a distance between distributions over outcomes.
+\end{definition}
+
+This is a Lipschitz condition.  If two individuals are close according to
+the metric, the classifier is not allowed to sharply separate their outcome
+distributions.  The appeal of the approach is that it protects individuals
+directly, without first aggregating them into demographic groups.  It also
+makes the fairness constraint operational: one can optimize utility subject
+to the requirement that the classifier respects the metric.
+
+The main difficulty is also explicit in the title of the paper: fairness
+requires awareness.  The decision maker must possess, or construct, a metric
+that correctly represents similarity for the task.  This is a demanding
+normative and empirical assumption.  If the metric is biased, incomplete, or
+morally inappropriate, then the resulting classifier may satisfy the formal
+constraint while still producing objectionable decisions.
+
+Individual fairness therefore has intuitive appeal, but faces several
+fundamental obstacles~\cite{fleisher2021}:
+
+\begin{enumerate}[leftmargin=*]
+\item \textbf{Similar treatment is not sufficient for fairness.}  Individual
+fairness constrains relative treatment among nearby individuals, but it does
+not by itself rule out a decision rule that treats all members of a
+disadvantaged group consistently badly.  For example, a classifier that
+rejects every candidate over 50 treats older applicants perfectly
+consistently with one another, yet discriminates against them as a group.
+
+\item \textbf{A learned metric can reproduce systematic bias.}  The fairness
+guarantee is only as good as the similarity metric, and a metric learned
+from biased judgments or biased historical data can make past discrimination
+look task-relevant.  For example, if $d$ is learned from data produced by a
+hiring firm that historically did not hire women, the metric may encode the
+view that women are far from good applicants.
+
+\item \textbf{The metric presupposes prior moral judgments.}  To decide
+which individuals are similar for a task, one must already know which
+features are morally and practically relevant to that task.  Choosing which
+features to include when defining ``similar applicants'' is therefore itself
+a hard moral choice, made before the algorithm runs.
+
+\item \textbf{Relevant values may be incommensurable.}  Even when the
+relevant considerations are known, they may not admit aggregation into a
+single real-valued distance that supports clean tradeoffs.  For instance, no
+scalar metric can say two scholarship candidates are similar without first
+deciding how to compare artistic merit to athletic achievement.
+\end{enumerate}
+
+
+\paragraph{Individual Fairness relevance and Differential Privacy.}
+Dwork et al. motivate individual fairness by analogy with differential privacy:
+both ideas ask that a small change in the input should not create a large change in the output
+distribution.  In differential privacy, the change is the addition or removal
+of one person's record; in individual fairness, it is movement between nearby
+individuals under a task-specific metric.  The object being protected is
+different: differential privacy protects one person's data, while individual
+fairness protects similar individuals from sharply different treatment.
+
+This individual-level stability does not directly control how errors or burdens
+are distributed across protected groups.  This distinction appears in private
+learning: DP-SGD~\cite{abadi2016} clips gradients and adds noise during
+training, but Bagdasaryan and Shmatikov~\cite{bagdasaryan2019} show that such
+privacy constraints can reduce accuracy more for underrepresented groups than
+for majority groups.  Thus a privacy guarantee can coexist with, or even
+amplify, group-level unfairness.
+
+Maximal leakage is not used here as a literal privacy threat model.
+The concern is not that an adversary reconstructs a person's ethnicity
+from a released prediction in the usual privacy sense.  Rather, leakage 
+role here is purely analytical: it measures how much a random variable
+reveals about the protected attribute after conditioning on a relevant comparison variable.
+
+\subsection{Group Fairness}
+\label{sec:group-fairness}
+
+Group fairness shifts the focus from similarity between individuals to
+disparities between socially salient groups.  This makes it better suited
+than individual fairness for detecting the kind of discrimination introduced
+above: prima facie wrongful discrimination.  Group criteria therefore look
+directly for statistical patterns of disadvantage across groups.
+
+The main difficulty is deciding which groups should be compared.  In some
+contexts the relevant attribute is obvious, such as ethnicity in recidivism
+prediction or sex in hiring.  In others, the morally relevant groups may be
+intersectional, context-dependent, or partly hidden by proxy variables.  A
+criterion that compares only broad categories may miss discrimination
+against a subgroup, while a criterion that compares too many small groups
+may rely on very few observations per group, making error rates noisy and
+fairness constraints sensitive to random fluctuations in the sample.  Group
+fairness is therefore more directly connected to anti-discrimination concerns
+than individual fairness, but it still requires a substantive choice of
+the protected attribute $A$.
+
+Before defining the group-fairness criteria, we need to set up the prediction setting. 
+Let three discrete random variables:
+\begin{itemize}[leftmargin=*]
+\item $A$: sensitive attribute (e.g.\ ethnic group, sex);
+\item $Y \in \Yspace$: true label (e.g.\ recidivist or not);
+\item $\Yhat \in \Yhatspace$: prediction or score (e.g.\ risk score).
+\end{itemize}
+
+The most familiar binary criteria focus on particular events in these
+conditional laws.
+
+In the binary case for $Y$ and $\Yhat$, the central group-fairness criteria are
+\emph{equalized odds} and \emph{calibration}. They are both expressible as a combination
+of gaps over the following criteria:
+
+\begin{definition}[Distribution gaps and group-fairness criteria]
+\label[definition]{def:group-fairness}
+For groups $a, a'$ and binary $\Yhat, Y \in \{0,1\}$, define:
+\begin{align*}
+  \FPR_a &= P(\Yhat=1 \mid Y=0, A=a),
+  &\quad \FNR_a &= P(\Yhat=0 \mid Y=1, A=a),\\
+  \PPV_a &= P(Y=1 \mid \Yhat=1, A=a),
+  &\quad \NPV_a &= P(Y=0 \mid \Yhat=0, A=a).
+\end{align*}
+Here $\FPR$ is the false positive rate, $\FNR$ is the false negative rate.
+The quantities $\PPV$ and $\NPV$ are the positive and negative predictive values.
+The corresponding group gaps are:
+\begin{align*}
+  \Delta\FPR(a,a') &= |\FPR_a-\FPR_{a'}|,
+  &\quad \Delta\FNR(a,a') &= |\FNR_a-\FNR_{a'}|,\\
+  \Delta\PPV(a,a') &= |\PPV_a-\PPV_{a'}|,
+  &\quad \Delta\NPV(a,a') &= |\NPV_a-\NPV_{a'}|.
+\end{align*}
+Using these gaps, the two group-fairness criteria considered here can be
+stated as follows:
+\begin{itemize}[leftmargin=*]
+\item \emph{Equalized odds}~\cite{hardt2016} (or separation): predictions have the same
+error profile across groups conditional on the true label.
+In Markov chain notation : $\Yhat - Y - A$.
+For binary predictions, this is equivalent to requiring, for all $a,a'$,
+\[
+  \Delta\FPR(a,a') = 0
+  \quad\text{and}\quad
+  \Delta\FNR(a,a') = 0,
+\]
+
+\item \emph{Calibration}~\cite{loiheitz2022} (or sufficiency): predictions have the same
+meaning across groups.
+In Markov chain notation : $Y - \Yhat - A$.
+For binary predictions, this is equivalent to requiring, for all $a,a'$,
+\[
+  \Delta\PPV(a,a') = 0
+  \quad\text{and}\quad
+  \Delta\NPV(a,a') = 0.
+\]
+\end{itemize}
+\end{definition}
+
+\begin{example}[Tommy, calibration, and equalized odds]
+Return to Tommy and the Northbridge admissions model.  Suppose the model
+assigns Tommy a score interpreted as: "Tommy has a 70\% chance of
+succeeding at university."  Calibration asks whether this score has the
+same empirical meaning across groups.  Among all applicants who receive a
+70\% score, do about 70\% actually succeed?  More importantly for group
+fairness, is this true at the same rate separately among Black applicants and among white
+applicants?  If any score corresponds to the same success probability in
+each group, then the model is calibrated across those groups.
+
+Equalized odds asks a different question. Among applicants who deserve acceptance,
+Black applicants should be accepted at the same rate as white applicants.
+Among applicants who deserve rejection, Black applicants should be rejected
+at the same rate as white applicants.
+If deserving Black applicants are rejected more often than deserving white applicants,
+then the model violates equalized odds.
+\end{example}
+
+Thus calibration and equalized odds capture different fairness concerns.
+Which criterion should be prioritized depends on the context and requires a
+separate fairness discussion about the harms that matter in the application.
+
+Both criteria are hard zero-information constraints.  Equalized odds requires
+that, after conditioning on $Y$, the prediction contains no remaining
+information about $A$; calibration requires that, after conditioning on
+$\Yhat$, the true label contains no remaining information about $A$.
+
+We now turn to the COMPAS case study, which is probably the most famous fairness
+controversy, to see how these notions are used in a concrete fairness debate.
+
+\subsection{The COMPAS Case Study}
+\label{sec:compas}
+
+The COMPAS risk-assessment tool, developed by Northpointe in 1998, has been
+used in over one million decisions in U.S. courts and is still in use.
+COMPAS assigns defendants a recidivism risk score from 1 to 10 (1 being the lowest risk),
+using answers to a 137-question survey together with criminal-history information.
+Although ethnicity is not given to the model as an explicit input,
+ProPublica reports that the features includes variables that can function as proxies,
+including education level, employment status, whether a parent was ever incarcerated,
+whether friends use illegal drugs, school fights, and criminal-history information~\cite{angwin2016}.
+These are not ethnic categories, but they can carry the trace of unequal schooling,
+policing, neighborhood conditions, and family exposure to the criminal justice system.
+This is the same mechanism as in the Tommy example (\ref{ex:tommy-northbridge}):
+a formally ethnicity-blind model may still use features through which social
+disadvantage re-enters the decision.
+
+ProPublica's 2016 analysis~\cite{angwin2016} found that COMPAS simultaneously:
+\begin{itemize}
+\item \textbf{Satisfied Approximate Calibration:} predictive accuracy was 62.5\%
+(white defendants) vs.\ 62.3\% (Black defendants), and scores had similar
+meaning across groups ($\Delta\PPV \approx 0$).
+
+\item \textbf{Violated equalized odds:} the false positive rate for Black
+defendants was 44.9\% vs.\ 23.5\% for white defendants
+($\Delta\FPR = 21.4$ percentage points).
+\end{itemize}
+
+Northpointe's first defense was \emph{fairness through unawareness}:
+ethnicity was not used as an input to train the model.  This defense is weak in
+the COMPAS setting, because other variables can be strongly correlated with
+ethnicity and therefore act as proxy channels for group information.  Its
+second defense appealed to calibration: a given score had roughly the same
+empirical meaning across ethnic groups.  This matters from
+the decision maker's perspective, because it supports a consistent
+interpretation of the score.  ProPublica's concern was different.  In pretrial
+and sentencing contexts, a false positive can mean harsher supervision, higher
+bail, detention, or a more severe risk assessment for someone who would not in
+fact reoffend.
+
+A natural hope would be to use model that satisfies both calibration and equalized odds.
+The impossibility result of Kleinberg et al.~\cite{kleinberg2017} shows why this
+hope cannot generally be realized.
+
+\begin{theorem}[Incompatibility of Equalized Odds and Calibration~\cite{kleinberg2017}, informal]
+If a predictor satisfies both calibration and equalized odds, then one of
+the following must hold:
+\begin{enumerate}
+\item The groups have the same base rate:
+$P(Y=1 \mid A=a)=P(Y=1 \mid A=a')$.
+\item The predictor is perfect, so it makes no errors:
+$\Yhat=Y$ almost surely.
+\end{enumerate}
+Consequently, when base rates differ and prediction is imperfect, as is almost
+always the case in practice, the two criteria cannot both be satisfied.
+\end{theorem}
+
+Kleinberg et al.\ also prove an approximate version: even if one tries to
+satisfy calibration and equalized odds only approximately, the solution will
+also lie approximately close to one of the exceptional cases: near-perfect
+prediction or nearly equal base rates.
+
+An intuition is that the two criteria look at the same table from opposite
+directions.  Equalized odds fixes the true label $Y$ and requires the 
+prediction $\Yhat$ to behave similarly across groups.  Calibration fixes the
+prediction $\Yhat$ and ensures that the true label $Y$ has the same meaning
+across groups.  When base rates differ, imposing the same false-positive and
+false-negative rates on each group does not leave the same composition among
+people predicted positive or predicted negative.  Calibration requires exactly
+that composition to match.  Thus, unless the groups have the same base rate or
+the predictor makes no errors, the two requirements pull in different
+directions. 
+
+Once base rates differ, choosing a fairness criterion means choosing which
+comparison should carry normative priority: equal error burdens conditional on
+the true outcome, or equal interpretation of scores conditional on the
+prediction.  That choice depends on the decision context and on the harms one
+takes to be most important~\cite{loiheitz2022}.  
+
+In the COMPAS setting, this is exactly the fairness controversy.  The
+calibration view asks whether a score has the same statistical meaning across
+groups.  The view defended in this report instead gives priority to error
+burdens: among people with the same true outcome, are mistakes distributed
+equally across groups?  A poorly calibrated score may be less informative to a
+judge, but that problem concerns how the score should be interpreted.  A false
+positive is more directly tied to the burden imposed on the defendant: it
+assigns a higher risk label to someone who would not reoffend.  For that
+reason, we share ProPublica's position by giving priority to equalized odds.

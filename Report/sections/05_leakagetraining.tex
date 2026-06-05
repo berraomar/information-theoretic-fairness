@@ -1,0 +1,423 @@
+% !TEX root = ../report.tex
+
+\section{Application: Leakage-Regularized Training}
+\label{sec:leakagetraining}
+
+Instead of asking for a classifier and then repairing it, we train a classifier
+whose objective penalizes the information that its predictions reveal
+about the protected attribute after conditioning on the true label.
+We focus on this equalized-odds direction because as we discussed before, 
+it is especially relevant for the COMPAS dataset used here.  
+
+\subsection{Experimental Question}
+\label{sec:leakagetraining-motivation}
+
+This application uses the COMPAS recidivism data studied by
+ProPublica~\cite{angwin2016}.  The target is
+\[
+  Y=\texttt{two\_year\_recid}\in\{0,1\},
+\]
+where $Y=1$ means that the person recidivated within two years.  The
+ProPublica label should be read as a new arrest or charge within two years
+after the COMPAS screening.
+The protected attribute is ethnicity, restricted in the modeling experiment to the
+two largest groups:
+\[
+  A\in\{\text{African-American},\text{Caucasian}\}.
+\]
+
+The goal is to learn a score $r_w(X)\in[0,1]$ that predicts recidivism
+while keeping
+\[
+  \ML(A\to\Yhat\mid Y)
+\]
+small, where $\Yhat\sim\operatorname{Bernoulli}(r_w(X))$.  This randomized
+interpretation is useful because the leakage term is a distributional
+quantity: it depends on the conditional law of the prediction, not only on
+a final hard threshold.  Operationally, the training procedure tries to keep
+the score predictive while making group membership hard to read from the
+prediction once the true outcome is known.
+
+The experiment tests fairness through unawareness.  We train one
+model without ethnicity as an input, while still using ethnicity to estimate
+the leakage penalty, and another model with ethnicity included as an input.
+This comparison asks whether hiding $A$ actually prevents leakage, and whether
+using $A$ directly helps the optimizer enforce the fairness objective.
+
+\subsection{COMPAS Sample and Proxy Channels}
+\label{sec:leakagetraining-setup}
+
+The model features are age, prior count, juvenile felony count, juvenile
+misdemeanour count, juvenile other count, sex, age category, the current
+charge degree and the screening-arrest day gap.  The COMPAS \texttt{decile\_score} is deliberately excluded
+from the classifier inputs.
+The individual answers to the COMPAS survey are not available in this
+dataset, so the model uses only the public case-level variables listed above.
+Numeric features are standardised and categorical features are one-hot encoded
+with one reference category dropped.  The resulting train/test split is
+stratified by the joint ethnicity-label cells, with 3694 training rows and 1584
+test rows.  The descriptive differences after filtering are shown in
+Figures~\ref{fig:compas-decile-cdf}, \ref{fig:compas-priors}, and
+\ref{fig:compas-age-distribution}.
+
+We follow ProPublica's standard COMPAS screening filter and keep only cases
+where the screening-arrest day gap is observed and lies between $-30$ and
+$30$.  This removes cases where the COMPAS screening is not close enough to
+the arrest or charge being evaluated.  We then keep only African-American
+and Caucasian defendants and remove rows with missing values in the
+modeling columns.
+
+\begin{table}[htbp]
+  \centering
+  \begin{tabular}{lccc}
+    \toprule
+    Group & $n$ & Sample share & Two-year recidivism rate\\
+    \midrule
+    African-American & 3175 & 60.2\% & 52.3\%\\
+    Caucasian        & 2103 & 39.8\% & 39.1\%\\
+    \bottomrule
+  \end{tabular}
+  \caption{Filtered COMPAS modeling sample.}
+  \label{tab:compas-training-sample}
+\end{table}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=1\linewidth]{figures/leakagetraining/01_decile_cdf_by_ethnicity.png}
+  \caption{COMPAS decile-score distribution after filtering.  The figure shows
+  the within-ethnicity CDF of the COMPAS decile score.}
+  \label{fig:compas-decile-cdf}
+\end{figure}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=1\linewidth]{figures/leakagetraining/02_priors_distribution_by_ethnicity.png}
+  \caption{Group counts in the filtered COMPAS modeling sample.  The figure
+  shows the prior-count distribution for the two ethnicity groups used in the
+  experiment.}
+  \label{fig:compas-priors}
+\end{figure}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=1\linewidth]{figures/leakagetraining/09_age_distribution_by_ethnicity.png}
+  \caption{Age distribution by ethnicity after filtering.  Ages are clipped at
+  80 years for plotting only.}
+  \label{fig:compas-age-distribution}
+\end{figure}
+
+The age distribution is group-dependent:
+African-American defendants are younger on average in this filtered sample
+(mean age $32.43$ versus $37.49$ for Caucasian defendants).  This matters
+because age and age category are included predictive features.  They can
+therefore carry information about ethnicity even when ethnicity itself is
+excluded from the classifier.  The purpose of including $A$ in the second
+training experiment is to give the leakage regularizer a direct way to offset
+group-conditioned signal coming from proxy variables such as age and prior count.
+
+\subsection{Leakage-Regularized Logistic Regression}
+\label{sec:leakagetraining-objective}
+
+The classifier is logistic regression,
+\[
+  r_w(x)=\sigma(w_0+\theta^\top x),
+  \qquad
+  \sigma(t)=\frac{1}{1+e^{-t}}
+\]
+For a general randomized classifier with finite prediction alphabet
+$\widehat{\mathcal Y}$, the classifier assigns a probability
+$P^w(\Yhat=\hat y\mid X=x)$ to each possible prediction
+$\hat y\in\widehat{\mathcal Y}$.
+For each label-group cell, define
+\[
+  \mathcal I_{y,a}=\{i:Y_i=y,\ A_i=a\},
+  \qquad
+  \widetilde P^w_{\Yhat\mid Y,A}(\hat y\mid y,a)
+  =
+  \frac{1}{|\mathcal I_{y,a}|}
+  \sum_{i\in\mathcal I_{y,a}} P^w(\Yhat=\hat y\mid X=X_i).
+\]
+Thus $\widetilde P^w_{\Yhat\mid Y,A}(\hat y\mid y,a)$ estimates
+$P(\Yhat=\hat y\mid Y=y,A=a)$ under the randomized classifier.  For finite
+alphabets $\mathcal Y$, $\widehat{\mathcal Y}$, and $\mathcal A$, the
+exponentiated conditional leakage is
+\[
+  F(w)
+  =
+  e^{\ML(A\to\Yhat\mid Y)}
+  =
+  \max_{y\in\mathcal Y}
+  \sum_{\hat y\in\widehat{\mathcal Y}}
+  \max_{a\in\mathcal A}
+  \widetilde P^w_{\Yhat\mid Y,A}(\hat y\mid y,a).
+\]
+Penalizing this quantity directly penalizes the group information
+that would violate the equalized-odds relaxation.
+\noindent
+The training objective is
+\[
+  \min_{w_0,\theta}
+  J(w_0,\theta)+\lambda\,\widetilde F(w_0,\theta),
+\]
+where $J$ is empirical logistic cross-entropy plus a small ridge penalty
+on $\theta$ only:
+\[
+  J(w_0,\theta)
+  =
+  -\frac{1}{n}\sum_{i=1}^n
+  \left[
+    Y_i\log r_w(X_i)
+    +(1-Y_i)\log(1-r_w(X_i))
+  \right]
+  +
+  \frac{\rho}{2}\|\theta\|_2^2
+\]
+The ridge term controlled by $\rho$ discourages large coefficients and
+reduces overfitting, while leaving the intercept unpenalized.
+The leakage term $\widetilde F$ approximates this general $F$ by replacing
+maxima with the differentiable soft maximum
+\[
+  \operatorname{smax}_{\beta}(b_1,\ldots,b_k)
+  =
+  \frac{1}{\beta}\log\left(\sum_{j=1}^k e^{\beta b_j}\right)
+\]
+using $\beta=40$ for the group-wise and label-wise maxima:
+\[
+  \widetilde F(w_0,\theta)
+  =
+  \operatorname{smax}_{\beta}\!\left(
+  \left\{
+  \sum_{\hat y\in\widehat{\mathcal Y}}
+  \operatorname{smax}_{\beta}\!\left(
+  \left\{
+  \widetilde P^w_{\Yhat\mid Y,A}(\hat y\mid y,a)
+  \right\}_{a\in\mathcal A}
+  \right)
+  \right\}_{y\in\mathcal Y}
+  \right)
+\]
+In the present COMPAS experiment, this general expression is specialized only
+at the end to $\mathcal Y=\widehat{\mathcal Y}=\{0,1\}$ and
+$\mathcal A=\{\mathrm{AfroAmerican},\mathrm{Caucasian}\}$.  The randomized logistic classifier
+has $P^w(\Yhat=1\mid X=x)=r_w(x)$ and
+$P^w(\Yhat=0\mid X=x)=1-r_w(x)$, so write
+\[
+  \widetilde p^w_{y,a}
+  =
+  \widetilde P^w_{\Yhat\mid Y,A}(1\mid y,a)
+  =
+  \frac{1}{|\mathcal I_{y,a}|}
+  \sum_{i\in\mathcal I_{y,a}} r_w(X_i)
+\]
+The smoothed penalty therefore becomes
+\[
+  \widetilde F(w_0,\theta)
+  =
+  \operatorname{smax}_{\beta}\!\left(
+  \left\{
+  \operatorname{smax}_{\beta}\!\left(
+  \left\{\widetilde p^w_{y,a}\right\}_{a\in\mathcal A}
+  \right)
+  +
+  \operatorname{smax}_{\beta}\!\left(
+  \left\{1-\widetilde p^w_{y,a}\right\}_{a\in\mathcal A}
+  \right)
+  \right\}_{y\in\{0,1\}}
+  \right)
+\]
+
+The objective is optimized with the L-BFGS-B quasi-Newton method implemented
+in \texttt{scipy.optimize.minimize}, using ridge $\rho=10^{-5}$ and warm
+starts over a sweep of logarithmic $\lambda$ values from $0.01$ to $10$.
+
+\subsection{Baselines and Utility--Leakage Frontier}
+\label{sec:leakagetraining-results}
+
+The unregularized logistic model, obtained at $\lambda=0$, already has
+non-negligible leakage.  Without ethnicity as an input, it reaches $67.05\%$
+test accuracy and leakage $0.1149$.  As an external benchmark, we also
+threshold the COMPAS decile score, which is not used as a feature in our
+models.  Choosing the cutoff on the training split gives $t=6$, and the
+resulting held-out accuracy is $65.78\%$.  Here
+$e^{\mathrm{Leakage}}-1$ is the equalized-odds-style gap; for the COMPAS row
+it is computed from the deterministic thresholded prediction.
+
+As $\lambda$ increases, the two training regimes behave differently.  Without
+ethnicity, the leakage penalty has to act indirectly through proxy variables,
+so leakage falls only by weakening predictive structure.  With ethnicity
+included, the optimizer has a direct correction channel, and the accuracy loss
+is much smaller over the same range of leakage values.
+
+The main comparison is between models that reach similar leakage levels.  At
+$L\approx0.025$, the no-ethnicity model falls to $61.62\%$ accuracy.
+With ethnicity included, the same leakage level is reached while accuracy remains $65.72\%$.  
+Thus the ethnicity-aware model keeps essentially COMPAS-level accuracy while reducing
+the equalized-odds-style gap from $17.82$ to about $2.51$ percentage points.
+At the lower level $L\approx0.011$, the contrast persists: the no-ethnicity
+model reaches $59.79\%$ accuracy, while the ethnicity-aware model remains at
+$65.91\%$.
+
+The utility-fairness ratio in
+Figure~\ref{fig:training-utility-fairness-ratio} is used only as a diagnostic
+for reading the sweep; the substantive comparison is the accuracy achieved at
+matched leakage levels. 
+
+\begin{table}[!htbp]
+  \centering
+  \small
+  \begin{tabular}{lrrr}
+    \toprule
+    Model & Accuracy & Leakage & $e^{\mathrm{Leakage}}-1$\\
+    \midrule
+    Majority class & 0.5290 & 0.0000 & 0.0000\\
+    COMPAS decile, $\geq 6$ & 0.6578 & 0.1640 & 0.1782\\
+    Logistic, no $A$ & 0.6705 & 0.1150 & 0.1218\\
+    Logistic, $A$ included & 0.6717 & 0.1227 & 0.1305\\
+    \bottomrule
+  \end{tabular}
+  \caption{Held-out baselines for the COMPAS training experiment.}
+  \label{tab:compas-baselines}
+\end{table}
+
+\begin{figure}[!htbp]
+  \centering
+  \makebox[\linewidth][c]{%
+    \includegraphics[width=1.15\linewidth]{figures/leakagetraining/10_compare_utility_fairness_ratio_without_vs_with_A.png}%
+  }
+  \caption{Diagnostic utility-fairness ratio
+  $\mathrm{Accuracy}/(1+L)$ as the regularization strength $\lambda$ varies,
+  where $L=\ML(A\to\Yhat\mid Y)$ is the held-out leakage.  This ratio is used
+  as a visual screening statistic for promising $\lambda$ values, not as a
+  replacement for the separate leakage and accuracy diagnostics.}
+  \label{fig:training-utility-fairness-ratio}
+\end{figure} 
+
+\begin{figure}[!htbp]
+  \centering
+  \makebox[\linewidth][c]{
+    \includegraphics[width=1.15\linewidth]{figures/leakagetraining/03_compare_leakage_without_vs_with_A.png}
+  }
+  \caption{Held-out conditional maximal leakage as the regularization
+  strength $\lambda$ varies.}
+  \label{fig:training-leakage-vs-lambda}
+\end{figure}
+
+\begin{figure}[!htbp]
+  \centering
+  \makebox[\linewidth][c]{%
+    \includegraphics[width=1.15\linewidth]{figures/leakagetraining/04_compare_accuracy_without_vs_with_A.png}%
+  }
+  \caption{Held-out accuracy as the regularization strength $\lambda$
+  varies.}
+  \label{fig:training-accuracy-vs-lambda}
+\end{figure} 
+
+
+\begin{table}[!htbp]
+  \centering
+  \small
+  \makebox[\linewidth][c]{%
+    \resizebox{1\linewidth}{!}{%
+      \begin{tabular}{lllrrr}
+        \toprule
+        Setting & Point & $\lambda$ & Accuracy & Leakage $L$ & $e^L-1$\\
+        \midrule
+        No $A$       & ratio max & 0.80 & 0.6604 & 0.0668 & 0.0691\\
+        No $A$       & $L\approx0.025$ & 3.00 & 0.6162 & 0.0257 & 0.0261\\
+        $A$ included & $L\approx0.025$ & 0.55 & 0.6572 & 0.0247 & 0.0251\\
+        No $A$       & $L\approx0.011$ & 10.00 & 0.5979 & 0.0108 & 0.0109\\
+        $A$ included & ratio max, $L\approx0.011$ & 10.00 & 0.6591 & 0.0118 & 0.0118\\
+        \bottomrule
+      \end{tabular}
+    }
+  }
+  \caption{Selected operating points on the held-out COMPAS frontier.}
+  \label{tab:compas-frontier-points}
+\end{table}
+
+\begin{figure}[!htbp]
+  \centering
+  \makebox[\linewidth][c]{%
+    \includegraphics[width=1.15\linewidth]{figures/leakagetraining/05_compare_pareto_without_vs_with_A.png}
+  }
+  \caption{Utility-leakage Pareto curves for leakage-regularized training,
+  with and without ethnicity included as an input feature.  The values printed
+  directly on the curves are the corresponding $\lambda$ values.}
+  \label{fig:training-pareto}
+\end{figure} 
+
+
+Figure~\ref{fig:training-pareto} makes the frontier shift visually clear.  In
+the no-ethnicity model, the left-hand curve is steep in the low-leakage region:
+pushing leakage below about $0.03$ quickly costs several accuracy points.  With
+ethnicity included, the right-hand curve is almost flat over the same range:
+the model reaches very small leakage values while staying close to its best
+held-out accuracy.  The protected attribute therefore does not simply add
+predictive power; under the leakage penalty, it changes the shape of the
+utility--leakage frontier.  This is the motivation for the next diagnostic:
+to check how much the ethnicity input is being used as a direct correction
+mechanism. 
+
+\subsection{Protected Attribute as a Correction Mechanism}
+\label{sec:leakagetraining-protected-attribute}
+
+\begin{figure}[!htbp] 
+  \centering
+    \makebox[\linewidth][c]{
+    \includegraphics[width=1\linewidth]{figures/leakagetraining/07_signed_counterfactual_ethnicity_effect_vs_lambda.png}
+  }
+  \caption{Signed counterfactual ethnicity effect for the model that includes
+  ethnicity, measured as the mean predicted-probability difference
+  African-American minus Caucasian when only ethnicity is changed.}
+  \label{fig:training-counterfactual-ethnicity-effect}
+\end{figure}
+
+To understand how the ethnicity-aware model uses the sensitive attribute, we
+compare two artificial versions of the same test-set individual
+(Figure~\ref{fig:training-counterfactual-ethnicity-effect}).  The two versions
+have exactly the same age, sex, prior count, charge degree, and other
+non-ethnicity features; only the ethnicity field is changed.  The model is then
+asked for two predicted recidivism probabilities, one with ethnicity set to
+African-American and one with ethnicity set to Caucasian.  The difference
+\[
+  \Delta_i(\lambda)
+  =
+  r_{w_\lambda}(X_i^{A=\text{African-American}})
+  -
+  r_{w_\lambda}(X_i^{A=\text{Caucasian}})
+\]
+isolates the direct effect of the ethnicity input inside the fitted
+model.  Its sign indicates which ethnicity setting receives the higher score,
+while its absolute value measures the strength of the direct ethnicity effect
+on the predicted probability.
+
+Figure~\ref{fig:training-counterfactual-ethnicity-effect} shows how the
+ethnicity input is used once it is available.  Since the counterfactual pair
+keeps all non-ethnicity features fixed, any change in predicted probability is
+attributable to the model's direct use of $A$.  The magnitude of this change is
+the main quantity of interest: it measures how strongly the fitted model uses
+ethnicity directly.  At $\lambda=0$, this mean magnitude is only $0.0095$, so
+the unregularized classifier barely uses ethnicity directly.  Once the leakage
+penalty becomes active, the magnitude grows quickly: about $0.0589$ at
+$\lambda=0.1$, $0.0949$ at $\lambda=0.55$, and then a plateau around $0.10$.
+The sign is negative along this part of the frontier, meaning that the
+correction lowers the predicted probability when ethnicity is set to
+African-American rather than Caucasian.
+
+This pattern supports the correction-variable interpretation.  The COMPAS
+features already contain proxy information about ethnicity, for example
+through prior-count and age distributions.  When $A$ is hidden, reducing
+leakage forces the optimizer to weaken predictive patterns correlated with
+those proxies.  When $A$ is available, the optimizer can offset that
+group-conditioned signal more directly.  Excluding ethnicity removes the
+direct input, but in this experiment it makes the fairness constraint more
+costly in accuracy.
+
+
+Taken together, these results overturn fairness through unawareness in this
+experiment: hiding $A$ does not remove leakage, and including $A$ gives a
+better low-leakage frontier when leakage is constrained.
+The best low-leakage models keep roughly COMPAS-level accuracy while substantially reducing
+the equalized-odds-style gap. The reported leakage values also have a certificate
+interpretation: by \cref{prop:main}, they certify bounds on the equalized-odds-style
+gaps induced by the learned predictors.

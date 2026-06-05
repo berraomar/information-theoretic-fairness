@@ -1,0 +1,484 @@
+% !TEX root = ../report.tex
+
+\section{Application: Fair Post-Processing}
+\label{sec:postprocessing}
+
+This section applies the leakage bound to the post-processing setting of
+Hardt et al.~\cite{hardt2016}.  The predictive model is treated as fixed: it
+has already produced a risk score, and we do not retrain it.  The only object
+we learn is a randomized decision rule that maps the score and the protected
+attribute to a binary loan decision $\Ytilde$. 
+We focus on the equalized-odds direction in this application because it is the
+constraint enforced in the post-processing framework of Hardt et al.  Keeping
+the same setup makes the comparison direct: the experiment asks what changes
+when the hard equalized-odds equalities are replaced by a leakage budget.
+
+This makes post-processing a natural setting for the leakage constraint,
+because equalized odds is a condition on the final decision distribution
+$P(\Ytilde \mid A,Y)$. Rather than requiring the exact independence condition
+$\Ytilde \perp A \mid Y$, we bound how much information about $A$ remains in
+$\Ytilde$ after the true outcome $Y$ is fixed.  The leakage bound then becomes
+a fairness budget in the optimization problem.
+
+\subsection{The FICO Credit-Scoring Dataset}
+\label{sec:postprocessing-data}
+
+The experiment uses the FICO credit-score data~\cite{barocas-hardt-narayanan}.
+It comes from a U.S.\ Federal Reserve study of credit
+scoring and subsequent loan performance over an 18-month
+period.  A credit score is a compact summary of
+an applicant's credit history, including repayment behavior,
+delinquencies, and balances.  It is used to estimate the
+risk of default, and therefore has direct consequences for lending: it can
+affect whether an applicant receives a loan, on what terms, and at what
+interest rate. 
+
+The score $R$ is given on a percentile grid $r_0,\ldots,r_{K-1}$ with
+$K=198$ grid points.  Higher values of $R$ correspond to lower predicted default risk.
+The protected attribute $A$ is ethnicity, with four groups: Non-Hispanic white, Black, Hispanic, and Asian.  
+The true label is $Y \in \{0,1\}$  ($Y=1$ denotes repayment).
+The decision variable is $\Ytilde \in \{0,1\}$ ($\Ytilde=1$ means the loan is granted).
+
+Concretely, our dataset~\cite{barocas-hardt-narayanan} consists of three files which encode the full joint
+distribution.  The file \texttt{totals.csv} gives group priors
+$\pi_a=P(A=a)$, \texttt{cdf.csv} gives the conditional score CDF
+$F_a(r_k)=P(R\leq r_k\mid A=a)$, and \texttt{performance.csv} gives default
+probabilities $P(Y=0\mid R=r_k,A=a)$.  We obtain the conditional score mass
+at each grid point by differencing the CDF within each group:
+\[
+  P(R=r_k\mid A=a)
+  =
+  \begin{cases}
+    F_a(r_0), & k=0,\\
+    F_a(r_k)-F_a(r_{k-1}), & k\geq 1.
+  \end{cases}
+\]
+The empirical group priors and default rates are:
+\[
+\begin{array}{lccc}
+\toprule
+\text{Group} & n & P(A=a) & P(Y=0\mid A=a)\\
+\midrule
+\text{Non-Hispanic white} & 133{,}165 & 76.5\% & 24.1\%\\
+\text{Black}              &  18{,}274 & 10.5\% & 66.3\%\\
+\text{Hispanic}           &  14{,}702 &  8.4\% & 43.2\%\\
+\text{Asian}              &   7{,}906 &  4.5\% & 19.3\%\\
+\bottomrule
+\end{array}
+\]
+The differences in both score distributions and default rates are visible
+in \cref{fig:fico-data}.  Because these curves differ, an unconstrained
+profit-maximizing rule will naturally translate the score into unequal
+conditional loan rates across groups.
+
+\begin{figure}[htbp]
+  \centering
+  \makebox[\linewidth][c]{
+    \includegraphics[width=1.15\linewidth]{figures/postprocessing/01_score_cdf_and_default_rates.png}
+  }
+  \caption[FICO source data]{FICO source data.  The left panel shows the conditional score CDF
+  $P(R\leq r\mid A)$; the right panel shows the default probability
+  $P(Y=0\mid R,A)$.}
+  \label{fig:fico-data}
+\end{figure}
+
+The left panel shows a distributional imbalance in the scores that
+applicants bring to the lending decision.  Since higher scores correspond
+to lower risk, the higher
+Black and Hispanic score CDF means that, at almost any fixed score threshold, a larger
+fraction of Black and Hispanic applicants lies below the threshold. They would therefore be
+screened out by a simple threshold rule. The white and Asian
+distributions put more mass on higher scores.  The right panel adds a second
+source of heterogeneity: the same score does not imply exactly the same
+empirical default probability in every group.  Thus a rule that is optimal
+for lending profit tends to use the score and group information differently
+across groups, whereas equalized odds asks the final loan decisions to have
+the same conditional rates after fixing the true repayment outcome.  The
+quantities affected by these distributional differences are the conditional
+grant rates $q_{a,y}=P(\Ytilde=1\mid A=a,Y=y)$ introduced below.  The
+post-processing problem is therefore driven by the interaction between
+score distributions, default risk, and group-level fairness.
+
+\subsection{Randomized Post-Processing}
+\label{sec:postprocessing-randomized}
+
+The post-processor is a randomized table $\theta \in [0,1]^{K\times |A|}$ that maps
+each score--group pair to a loan-granting probability:
+\[
+  \theta_{k,a}
+  :=
+  P(\Ytilde=1\mid R=r_k,A=a),
+  \qquad
+  0\leq \theta_{k,a}\leq 1.
+\]
+At deployment, an applicant with score $r_k$ and group $a$ receives the loan
+with probability $\theta_{k,a}$.  Equivalently, the randomization can be
+written explicitly by drawing
+\[
+  U\sim \operatorname{Unif}(0,1),
+  \qquad
+  U\perp (A,R,Y),
+\]
+and setting
+\[
+  \Ytilde
+  =
+  \mathbb{1}\{U\leq \theta_{k,a}\}
+  \qquad
+  \text{when } R=r_k,\ A=a.
+\]
+The joint distribution used by the optimization problem is constructed as
+\[
+  p_{aky}
+  :=
+  P(A=a,R=r_k,Y=y)
+  =
+  \pi_a\,P(R=r_k\mid A=a)\,P(Y=y\mid R=r_k,A=a).
+\]
+Together with the uniform randomization, this gives the explicit joint
+probabilities
+\[
+  P(A=a,R=r_k,Y=y,\Ytilde=1)
+  =
+  p_{aky}\theta_{k,a},
+  \qquad
+  P(A=a,R=r_k,Y=y,\Ytilde=0)
+  =
+  p_{aky}(1-\theta_{k,a}).
+\]
+
+\paragraph{Linear-program implementation.}
+A linear program (LP) is an optimization problem in which the objective and
+all constraints are linear functions of the decision variables.  This
+structure is useful here because the randomized decision probabilities
+$\theta_{k,a}$ enter both the expected loss and the conditional grant rates
+linearly.  In Python, we solve the LPs with
+\texttt{scipy.optimize.linprog}, using the HiGHS backend.  Concretely,
+\texttt{linprog} receives the objective vector \texttt{c}, derived from the
+joint probabilities $p_{aky}$ and the cost parameters; equality constraints
+\texttt{A\_eq}, \texttt{b\_eq} for exact equalized odds or inequality
+constraints \texttt{A\_ub}, \texttt{b\_ub} for leakage budgets; and bounds
+such as $0\leq\theta_{k,a}\leq 1$.  For the
+leakage-constrained problem, the input also includes the auxiliary variables
+$z_{\tilde y,y}$ that linearise the max-over-groups terms.
+
+\subsection{Profit Objective}
+\label{sec:postprocessing-objective}
+
+We use the same illustrative loss model as Hardt et al.  The word
+``profit'' below should therefore be read as shorthand for negative
+expected loss under this cost model, not as a full accounting model of
+lending revenue.  Granting a loan to a defaulter has cost
+$C_{\mathrm{FP}}=0.82$, while denying a loan to a non-defaulter has cost
+$C_{\mathrm{FN}}=0.18$:
+\[
+  \ell(\tilde y,y)
+  =
+  \begin{cases}
+    C_{\mathrm{FP}}, & \tilde y=1,\ y=0,\\
+    C_{\mathrm{FN}}, & \tilde y=0,\ y=1,\\
+    0, & \text{otherwise.}
+  \end{cases}
+\]
+We chose the same ratio $C_{\mathrm{FP}}/C_{\mathrm{FN}}$ as
+Hardt et al., but we also test the sensitivity of the results to this ratio.
+We return to it in the sensitivity analysis below.
+The post-processing rule is chosen to minimize expected loss:
+\[
+  \min_{\theta}\; \mathbb{E}\bigl[\ell(\Ytilde,Y)\bigr]
+\]
+Since $\Ytilde$ is drawn from the randomized rule
+$P(\Ytilde=1\mid R=r_k,A=a)=\theta_{k,a}$, expanding over groups and score
+grid points gives
+\[
+  \begin{aligned}
+  \mathbb{E}\bigl[\ell(\Ytilde,Y)\bigr]
+  &=
+  \sum_{a,k,y,\tilde y}
+  \ell(\tilde y,y)
+  P(A=a,R=r_k,Y=y,\Ytilde=\tilde y)\\
+  &=
+  \sum_{a,k}
+  P(A=a,Y=0)P(R=r_k\mid A=a,Y=0)
+  C_{\mathrm{FP}}\theta_{k,a}\\
+  &\quad+
+  \sum_{a,k}
+  P(A=a,Y=1)P(R=r_k\mid A=a,Y=1)
+  C_{\mathrm{FN}}(1-\theta_{k,a}).
+  \end{aligned}
+\]
+Equivalently, using $p_{aky}=P(A=a,R=r_k,Y=y)$, this is
+\[
+  \sum_{a,k}
+  p_{ak0}C_{\mathrm{FP}}\theta_{k,a}
+  +
+  p_{ak1}C_{\mathrm{FN}}(1-\theta_{k,a}).
+\]
+Dropping the constant term independent of $\theta$, the LP objective becomes
+\[
+  \min_{\theta}\quad
+  \sum_{a,k}
+  \underbrace{
+      \beta_{k,a}
+  }_{\text{net cost coefficient of }\theta_{k,a}}
+  \theta_{k,a},
+\]
+where
+\[
+  \beta_{k,a}
+  :=
+  C_{\mathrm{FP}}p_{ak0}
+  -
+  C_{\mathrm{FN}}p_{ak1}.
+\]
+Equivalently, the reported ``profit'' is the negative of this variable
+loss term, normalized by the unconstrained maximum profit.
+
+\subsection{Equalized Odds Baseline}
+\label{sec:postprocessing-eo}
+
+The previous subsection fixed the utility side of the problem: among all
+randomized post-processors $\theta$, we prefer the one with lowest expected
+lending loss.  We now add the standard equalized odds constraint from Hardt et
+al.\ and solve this constrained problem as a baseline.  This gives the
+reference point against which the leakage relaxations will be compared.
+
+Equalized odds asks whether the final loan decision still depends on the
+protected group after the true repayment outcome is fixed.  In this setting,
+the relevant quantities are the conditional loan-grant rates.  For each
+group $a$ and true label $y$, define
+\[
+  q_{a,y}(\theta)
+  :=
+  P(\Ytilde=1\mid A=a,Y=y)
+  =
+  \sum_k P(R=r_k\mid A=a,Y=y)\theta_{k,a}.
+\]
+Here $q_{a,1}$ is the loan rate among applicants who would repay, and
+$q_{a,0}$ is the loan rate among applicants who would default.  Because the
+post-processor only appears through the probabilities $\theta_{k,a}$, both
+rates are linear functions of $\theta$.  Exact equalized odds requires
+\[
+  q_{a,y}(\theta)=q_{a',y}(\theta)
+  \qquad
+  \text{for all }a,a'\text{ and }y\in\{0,1\}.
+\]
+Thus the baseline problem is again a linear program: minimize the same loss
+objective as above, but impose equality of the conditional loan rates across
+groups separately for $Y=1$ and for $Y=0$.
+
+In the experiment, the unconstrained profit-maximizing rule reaches
+$100\%$ normalized profit, but its conditional loan rates differ strongly
+across groups.  The vectors below are ordered as
+Non-Hispanic white, Black, Hispanic, and Asian.  The first line conditions
+on non-default, and the second line conditions on default:
+\[
+  q_{\cdot,1}=(0.824,0.429,0.581,0.850),
+  \qquad
+  q_{\cdot,0}=(0.121,0.022,0.065,0.195).
+\]
+Exact equalized odds forces the common rates
+$q_{\cdot,1}=0.720$ and $q_{\cdot,0}=0.119$, reducing profit to
+$80.4\%$ of the unconstrained optimum.  This baseline is the strict
+fairness endpoint: it removes all conditional group differences in loan
+rates, but it also shows the utility cost of enforcing exact equality.
+
+\subsection{Leakage-Constrained Post-Processing}
+\label{sec:postprocessing-leakage-lp}
+
+We now replace exact equalized odds by a leakage budget
+\[
+  \ML(A\to\Ytilde\mid Y)\leq L.
+\]
+Since $\Ytilde$ is binary, the conditional maximal leakage has a simple form:
+\[
+\begin{aligned}
+  \ML(A\to\Ytilde\mid Y)
+  &=
+  \sup_{y\in\{0,1\}}
+  \ln\!\left(
+    \max_a q_{a,y}
+    +
+    \max_a (1-q_{a,y})
+  \right)\\
+  &=
+  \sup_{y\in\{0,1\}}
+  \ln\!\left(
+    1+\max_{a,a'}\left|q_{a,y}-q_{a',y}\right|
+  \right).
+\end{aligned}
+\]
+Equivalently,
+\[
+\begin{aligned}
+  \ML(A\to\Ytilde\mid Y)\leq L
+  \quad\Longleftrightarrow\quad
+  \max_{a,a'}\left|q_{a,y}-q_{a',y}\right|
+  \leq e^L-1
+  \quad
+  \forall y\in\{0,1\}.
+\end{aligned}
+\]
+
+Thus $L=0$ recovers exact equalized odds, while larger $L$ allows a controlled
+conditional group gap.  The leakage budget is the post-processing relaxation
+parameter: it specifies how much group information the decision rule may retain
+after the repayment outcome is conditioned on.
+
+For consistency with the general maximal-leakage formulation, we implement
+the constraint by linearizing the maxima.  Introduce four auxiliary
+variables $z_{\tilde y,y}$, one for each decision $\tilde y$ and label $y$.
+The leakage-constrained LP is
+\[
+\begin{aligned}
+  \min_{\theta,z}\quad
+  &\sum_{a,k}\beta_{k,a}\theta_{k,a}\\
+  \text{s.t.}\quad
+  &q_{a,y}(\theta)\leq z_{1,y},
+    &&\forall a,\ y\in\{0,1\},\\
+  &1-q_{a,y}(\theta)\leq z_{0,y},
+    &&\forall a,\ y\in\{0,1\},\\
+  &z_{0,y}+z_{1,y}\leq e^L,
+    &&\forall y\in\{0,1\},\\
+  &0\leq \theta_{k,a}\leq 1,
+    &&\forall k,a,\\
+  &z_{\tilde y,y}\geq 0,
+    &&\forall \tilde y,y.
+\end{aligned}
+\]
+The role of the auxiliary variables is only to replace the two maxima by
+linear upper bounds.  For a fixed decision rule $\theta$, the inequalities
+$q_{a,y}(\theta)\leq z_{1,y}$ force $z_{1,y}$ to be at least every
+group-specific grant rate, while $1-q_{a,y}(\theta)\leq z_{0,y}$ force
+$z_{0,y}$ to be at least every group-specific denial rate.  Hence the
+smallest feasible choices are exactly
+\[
+  z_{1,y}=\max_a q_{a,y}(\theta),
+  \qquad
+  z_{0,y}=\max_a \{1-q_{a,y}(\theta)\}.
+\]
+Substituting these smallest values into
+$z_{0,y}+z_{1,y}\leq e^L$ gives the maximal-leakage constraint above.
+Thus the $z$ variables make the non-linear max expression representable by linear
+inequalities.  Whenever a feasible $\theta$ exists, we can choose the tight
+$z$ values without changing the objective.
+
+\subsection{Profit--Fairness Frontier}
+\label{sec:postprocessing-results}
+
+\Cref{fig:profit-leakage} shows the resulting Pareto frontier.  At
+$L=0$, the solution is the exact equalized-odds policy and retains
+$80.4\%$ of the unconstrained profit. The unconstrained max-profit policy
+has leakage $0.3510$, so budgets above this value no longer change the
+optimizer.
+
+\begin{figure}[h!]
+  \centering
+  \includegraphics[width=\figwidth]{figures/postprocessing/02_profit_vs_leakage_budget.png}
+  \vspace{-6pt}
+  \caption{Normalized profit as a function of the leakage budget $L$.}
+  \label{fig:profit-leakage}
+\end{figure}
+
+The steep part of the curve is near the origin.  Budgets $L = 0.025$ and
+$L = 0.05$ allow only about $2.5$ and $5$ percentage points of conditional
+equalized-odds gap (recall Taylor expansion Remark \ref{rem:taylor}), yet
+recover about half and about three quarters of the profit lost by exact equalized
+odds.  In the FICO data, most of the lost profit comes back after allowing
+only a small leakage budget, wich is equivalent to a small between group distribution
+difference.  The frontier quantifies this trade-off; choosing
+an acceptable value of $L$ remains a normative and domain-specific decision.
+
+\Cref{fig:cost-ratio} tests whether the frontier is sensitive to the
+chosen cost split.  The dashed line marks the main experimental ratio
+$C_{\mathrm{FP}}/C_{\mathrm{FN}}=0.82/0.18=4.56$.  For all cost ratios,
+looser leakage budgets remain closer to the unconstrained optimum.  Stricter
+budgets are most costly when the false-positive cost is large, because the
+optimizer would otherwise prefer more group-specific conservatism.
+
+\begin{figure}[htbp]
+  \centering
+  \makebox[\linewidth][c]{
+    \includegraphics[width=1\linewidth]{figures/postprocessing/05_profit_under_leakage_budget_vs_cost_ratio.png}
+  }
+  \caption{Normalized profit under different leakage budgets as the
+  false-positive to false-negative cost ratio varies.}
+  \label{fig:cost-ratio}
+\end{figure}
+
+The $82/18$ split is only an illustrative economic model, so we vary the cost
+ratio.  When false positives are cheap relative to false negatives, the lender
+is naturally permissive: granting additional loans is not very costly, so the
+fairness constraint has less room to hurt the objective.  As false positives
+become expensive, the unconstrained
+policy relies more heavily on group-specific conservatism, especially for
+groups with higher conditional default risk.  A strict leakage budget then
+prevents exactly those group-specific adjustments, so the profit penalty
+widens.  The qualitative ordering of the curves, however, is stable across
+the whole range: larger leakage budgets consistently interpolate toward the
+unconstrained benchmark.
+
+\subsection{Group-Level Effects}
+\label{sec:postprocessing-groups}
+
+Group-level profit can be computed for any fixed policy; the point here is to
+compute it along the whole leakage frontier and see whether the aggregate
+utility gain is distributed similarly across groups. We expect that
+due to the distributional differences in the data, the profit recovery is
+concentrated in particular groups, but the question is how much.
+
+For each budget $L$, we solve the same global leakage-constrained LP, obtaining
+a single policy $\theta_L$ for all groups.  We then decompose the objective by
+ethnic group under that policy.  If $P_a(\theta)$ denotes the profit
+contribution of group $a$ and $P_a^{\max}$ denotes the best profit obtained by
+optimizing the same objective for that group alone, the reported value is
+\[
+  100\,\frac{P_a(\theta_L)}{P_a^{\max}}.
+\]
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\figwidth]{figures/postprocessing/07_ethnic_group_profit_vs_leakage_budget.png}
+  \caption{Per-group profit by ethnic group as a function of leakage
+  budget.  Each curve is normalized by that group's own unconstrained
+  maximum profit; markers indicate the exact equalized-odds and
+  unconstrained max-profit reference policies.}
+  \label{fig:ethnic-profit}
+\end{figure}
+
+\[
+\begin{array}{lcc}
+\toprule
+\text{Group} & \text{Equalized odds}\\
+\midrule
+\text{Non-Hispanic white} &  84.4\%\\
+\text{Black}              & -152.8\%\\
+\text{Hispanic}           &  86.1\%\\
+\text{Asian}              &  92.5\%\\
+\bottomrule
+\end{array}
+\]
+
+The decomposition shows that exact equalized odds has uneven group-level
+economic effects under this cost model.  At $L=0$, the Black group's normalized
+profit is negative, while the other
+groups remain between $84\%$ and $93\%$ of their own unconstrained optima.
+This negative value means that, under the chosen cost model, the exact
+equalized-odds policy produces a net loss for that group relative to the
+zero-loan baseline used in the normalisation.  The magnitude of
+$-152.8\%$ should be read with care: the Black group's unconstrained
+maximum contribution is only about $0.00146$ in raw objective units,
+whereas its contribution under exact equalized odds is about $-0.00223$.
+Dividing by this small maximum amplifies the percentage.  For comparison,
+the Hispanic group also has a high default rate, but its unconstrained
+maximum contribution is larger, about $0.00308$, and its contribution under
+exact equalized odds remains positive, about $0.00265$.  
+
+In this experiment, the leakage budget behaves as an interpolation parameter.
+At $L=0$, the method reproduces exact equalized odds; once $L$ reaches the
+leakage of the max-profit rule, it recovers the unconstrained policy.  Between
+these two endpoints, the FICO frontier shows how much profit is regained for
+each additional amount of group information allowed in the final decision.
+The application therefore illustrates the broader message of the theory:
+leakage makes equalized odds continuous while preserving a certificate on every
+conditional group gap.

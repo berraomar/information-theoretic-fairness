@@ -1,0 +1,139 @@
+% !TEX root = report.tex
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{mathpazo}
+\usepackage[scaled=0.95]{helvet}
+\linespread{1.10}
+
+\usepackage{amsmath,amssymb,amsthm}
+
+\usepackage[margin=2.5cm,top=3cm]{geometry}
+\usepackage{enumitem}
+\usepackage{booktabs}
+\usepackage{microtype}
+\usepackage{xcolor}
+\definecolor{sectionblue}{RGB}{30,70,120}
+\usepackage{graphicx}
+
+\usepackage{titlesec}
+\titleformat{\section}
+  {\large\bfseries}
+  {\thesection}{1em}{}
+\titleformat{\subsection}
+  {\normalsize\bfseries}
+  {\thesubsection}{1em}{}
+\titleformat{\subsubsection}
+  {\normalsize\bfseries}
+  {\thesubsubsection}{1em}{}
+
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0pt}
+
+\usepackage[colorlinks=true,linkcolor=sectionblue,citecolor=sectionblue,urlcolor=sectionblue]{hyperref}
+\usepackage[capitalize,noabbrev]{cleveref}
+
+\theoremstyle{definition}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{example}[theorem]{Example}
+
+\theoremstyle{definition}
+\newtheorem{remark}[theorem]{Remark}
+
+\renewcommand{\emph}[1]{\textnormal{#1}}
+\renewcommand{\textit}[1]{\textnormal{#1}}
+
+\makeatletter
+\renewenvironment{proof}[1][\proofname]{
+  \par\pushQED{\qed}
+  \normalfont \topsep6\p@\@plus6\p@\relax
+  \trivlist
+  \item[\hskip\labelsep\bfseries #1\@addpunct{.}]\ignorespaces
+}{
+  \popQED\endtrivlist\@endpefalse
+}
+\makeatother
+
+\newcommand{\ML}{\mathcal{L}}
+\newcommand{\Yhat}{\hat{Y}}
+\newcommand{\Ytilde}{\tilde{Y}}
+\newcommand{\Yspace}{\mathcal{Y}}
+\newcommand{\Yhatspace}{\hat{\mathcal{Y}}}
+\newcommand{\TV}{\mathrm{TV}}
+\newcommand{\FPR}{\mathrm{FPR}}
+\newcommand{\FNR}{\mathrm{FNR}}
+\newcommand{\PPV}{\mathrm{PPV}}
+\newcommand{\NPV}{\mathrm{NPV}}
+\newcommand{\MI}{I}
+\newcommand{\figwidth}{1.0\linewidth}
+
+\newcommand{\TitleInstitutionSize}{\Large}
+\newcommand{\TitleLaboratorySize}{\Large}
+\newcommand{\TitleMainSize}{\huge}
+\newcommand{\TitleSubtitleSize}{\Large}
+\newcommand{\TitleAuthorSize}{\Large}
+\newcommand{\TitleProjectSize}{\Large}
+\newcommand{\TitleSemesterSize}{\Large}
+\newcommand{\TitleSupervisorSize}{\Large}
+
+%% ════════════════════════════════════════════════════════════════════════════
+\begin{document}
+
+\hypersetup{pageanchor=false}
+\begin{titlepage}
+\thispagestyle{empty}
+\centering
+ 
+\vspace*{1.5cm}
+
+{\TitleInstitutionSize \textsc{École Polytechnique Fédérale de Lausanne}}\\[0.35cm]
+{\TitleLaboratorySize Mathematics of Information Laboratory}
+
+\vfill
+
+{\TitleMainSize\bfseries
+Information-Theoretic Perspectives on Algorithmic Fairness
+\par}
+
+\vspace{0.35cm}
+
+{\TitleSubtitleSize
+Conditional Maximal Leakage as a Quantitative Relaxation of Group Fairness Criteria\par}
+
+\vspace{0.8cm}
+{\color{black!55}\rule{0.55\textwidth}{0.4pt}}
+\vspace{0.8cm}
+
+{\TitleAuthorSize Omar Berrada}
+
+\vfill
+
+{\TitleProjectSize Bachelor Research Project}\\[0.25cm]
+{\TitleSemesterSize Spring 2026}\\[0.9cm]
+{\TitleSupervisorSize Supervised by Prof.\ Yanina Shkel \& PhD student Salim Najib}
+
+\vspace*{1.5cm}
+\end{titlepage}
+\hypersetup{pageanchor=true}
+\vspace*{-2.5cm}
+\tableofcontents    
+
+\input{sections/00_abstract}
+\input{sections/01_introduction}
+\input{sections/02_background}
+\input{sections/03_theory}
+\input{sections/04_postprocessing}
+\input{sections/05_leakagetraining}
+\input{sections/06_conclusion}
+\input{sections/07_bibliography}
+
+\end{document}

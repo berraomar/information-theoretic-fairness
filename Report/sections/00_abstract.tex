@@ -1,0 +1,31 @@
+% !TEX root = ../report.tex
+\clearpage
+
+\begin{abstract}
+Predictive systems increasingly inform decisions that affect people's lives,
+from credit and employment to insurance and criminal sentencing.  In these
+settings, algorithmic fairness is not only a question of overall accuracy; it
+also concerns how decisions and errors are distributed across groups.
+
+This project connects algorithmic fairness and information theory by
+interpreting classical group-fairness gaps as event-level manifestations of
+residual information about a protected attribute.  Equalized odds and
+calibration arise as zero-leakage conditions in two conditional directions:
+one conditions on the true label, the other on the prediction.  Positive
+leakage budgets then turn these hard independence requirements into controlled
+relaxations, with an explicit certificate on the remaining group gaps.
+
+The report first introduces the necessary fairness and information theory
+background, then proves a bound showing that conditional maximal leakage
+controls all event-level disparities in the corresponding conditional direction.
+The framework is applied in two settings.  On FICO credit-score data,
+leakage-constrained post-processing turns exact equalized odds into a
+profit--fairness frontier.  On COMPAS recidivism data, leakage-regularized
+training studies how much protected-group information remains in the predictions
+and how this affects predictive utility.
+
+The main message is that classical fairness metrics need not be treated as
+separate constraints: they can be viewed as observable consequences of residual
+group information, which conditional maximal leakage can quantify, relax, and
+certify.
+\end{abstract}

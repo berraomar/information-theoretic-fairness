@@ -1,0 +1,142 @@
+% !TEX root = ../report.tex
+
+\clearpage
+\section{Conclusion}
+\label{sec:conclusion}
+
+\subsection{Summary of the Work}
+
+This report has three main outputs: a leakage-fairness bound, a
+leakage-constrained post-processing method, and a leakage-regularized training
+objective.  It studied whether classical group-fairness constraints can be
+expressed and relaxed through conditional maximal leakage.  The answer is yes:
+equalized odds and calibration can be read as zero-leakage conditions, while
+positive leakage gives a certified relaxation.
+
+\paragraph{Theoretical contribution.}
+The central result, \cref{prop:main}, shows that
+$e^{\ML(A\to\Yhat\mid Y)}-1$ is a distribution-free upper bound on every
+event-level gap in the prediction distribution after the true label is fixed:
+in particular, FPR and FNR gaps.  By swapping $Y$ and $\Yhat$, the same
+argument gives calibration bounds in the opposite direction, including PPV and
+NPV gaps.  The bound is tight, so the certificate cannot be improved in
+general.  Controlling leakage in a chosen conditional direction therefore
+controls the familiar group-fairness gaps associated with that direction,
+because those gaps are consequences of the same residual-information object.
+
+\paragraph{Post-processing application.}
+On the FICO credit-scoring data, the leakage constraint becomes a
+post-processing linear program.  The resulting profit-fairness frontier is
+steep near the origin: exact equalized odds ($L=0$) costs $19.6\%$ of
+unconstrained profit, but a budget of $L=0.025$ already recovers half that
+loss while allowing only a $2.5$ percentage-point conditional group gap.
+
+\paragraph{Training application.}
+On COMPAS, the leakage penalty is placed directly inside logistic training.
+Two findings stand out.  First, excluding ethnicity from the feature set is not
+enough to prevent leakage: correlated features sustain leakage $0.1149$ even
+without direct access to the protected attribute.  Second, the ethnicity-aware
+model achieves a strictly better utility-fairness frontier: at leakage
+$0.025$, it retains $65.72\%$ accuracy versus $61.62\%$ for the model without
+ethnicity.  The counterfactual diagnostic shows that the model is using ethnicity
+directly as a correction variable.
+
+\subsection{Why This Work Matters}
+
+Classical group-fairness criteria are usually formulated as separate
+constraints on particular group gaps, each requiring its own discussion and its
+own trade-off.  The theory shows that these gaps are different visible effects
+of the same underlying object:
+residual information about the protected attribute after the relevant
+comparison variable has been fixed.
+
+The consequence is a certified information budget for group fairness.  If
+$\ML(A\to\Yhat\mid Y)\leq L$, then no prediction event can differ across
+groups, at any fixed label value, by more than $e^L-1$.  The usual FPR and FNR
+gaps are only special cases of this statement.  In the reverse direction,
+$\ML(A\to Y\mid\Yhat)$ gives the analogous certificate for calibration
+quantities such as PPV and NPV.  Exact fairness is still recovered at $L=0$,
+while approximate fairness becomes a relaxation with a numerical worst-case
+guarantee. 
+
+The practical shift is that fairness can be optimized with a certificate, not
+only audited after a model has been fit.  Instead of asking only whether a
+system satisfies equalized odds, or how far its false-positive and
+false-negative rates are from parity, one can choose a leakage budget, optimize
+under that budget, and know in advance what every event-level group gap is
+allowed to be.  The fairness parameter becomes a design variable.  It can be
+placed in a linear post-processing program, as in the FICO application, or
+inside the learning objective itself, as in the COMPAS application.
+
+In FICO, the leakage budget turns exact equalized odds from a binary
+requirement into a profit-fairness frontier: moving away from $L=0$ recovers
+utility while preserving a certified bound on conditional group gaps.  In
+COMPAS, leakage-regularized training shows that fairness through unawareness is
+not a fairness strategy in this setting.  Removing ethnicity leaves proxy
+channels in the features; once leakage is optimized directly, including
+ethnicity can be the mechanism that corrects those channels and achieves low
+leakage without collapsing accuracy.
+
+The report gives fairness researchers and practitioners a common language for
+three tasks that are often separated: measuring residual group information,
+certifying the size of all induced group gaps, and optimizing utility subject
+to that certificate.  It does not remove the normative choice of which fairness
+direction matters or what value of $L$ is acceptable.  But once that choice is
+made, the framework turns it into a concrete optimization problem with an
+interpretable guarantee.
+
+\subsection{Limitations and Self-Critique}
+\label{sec:limitations}
+
+A limitation of the applications is that they remain close to the
+binary setting.  We kept the experiments binary to make the leakage constraint
+transparent and comparable across settings.  This choice makes the empirical
+part easier to interpret, but it also limits what the experiments can claim.
+The theory is stated for more general discrete variables, but we did not test
+how the method behaves for multi-class prediction, regression, or continuous
+and high-cardinality variables on the fairness side.
+
+A second limitation is empirical scope.  We used one dataset for the
+post-processing application and one dataset for the training application.
+These two case studies are useful because they represent different points
+in the machine-learning pipeline, but they are not enough to claim that the
+same utility-fairness frontiers results would appear in other domains.  
+
+A more conceptual limitation is the direction of leakage studied in this
+work.  The thesis focuses on $A\to\Yhat\mid Y$.
+This choice matches the spirit of equalized odds and gives priority to
+error-burden disparities such as false positive and false negative gaps.
+The reverse direction, $A\to Y\mid \Yhat$, corresponds to calibration.
+We did not study this reverse direction in depth, even though the theory shows
+that it can be treated with the same relaxation principle. One could explore
+combinations of bounds in both directions.  
+
+\subsection{Future Directions}
+\label{sec:extensions}
+
+A theoretical next step would be to rewrite impossibility results in leakage
+terms.  For example, the incompatibility theorem of Kleinberg et al.\ could be
+revisited by asking how small the two budgets
+$\ML(A\to\Yhat\mid Y)$ and $\ML(A\to Y\mid\Yhat)$ can be simultaneously when
+base rates differ and prediction is imperfect.  This would turn the usual
+yes-or-no impossibility statement into a quantitative trade-off between two
+directions of residual group information.
+
+An empirical next step would be to compare leakage-regularized training and
+leakage-constrained post-processing on the same prediction task.  In this
+report, FICO and COMPAS illustrate two different stages of the pipeline, but
+they do not show which intervention is preferable on a fixed dataset.
+Combining them, would make it clearer whether a leakage budget is most useful
+during training, after training, or as a constraint used throughout the pipeline.
+
+\subsection{Acknowledgments}
+
+I would like to thank Professor Yanina Shkel for her trust and for the opportunity
+to carry out this project in the Mathematics of Information Laboratory.
+My thanks also go to Salim Najib for his trust and guidance throughout
+this project. They ensured excellent working conditions from start to finish.
+
+This project was one of the most stimulating experiences of my bachelor.  I
+greatly enjoyed working on it, and I am grateful for the chance to explore such
+interesting subjects at this stage of my education.  It also made me
+excited to pursue other research projects in the future.
